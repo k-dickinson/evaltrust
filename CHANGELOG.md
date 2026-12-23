@@ -6,6 +6,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 - **Edge-case hardening.** Render zero-variance paired effects as unbounded, withhold run-level effect labels below two runs per model, and reject non-finite or boolean run-level JSON scores (#154).
+- **Cluster-aware pass/fail comparisons.** When examples carry a `group_id`, the headline comparison of 0/1 scores now uses the cluster-aware permutation test and cluster bootstrap intervals (gap, equivalence, and risk difference) instead of McNemar's test and row-level intervals. Ungrouped data still uses McNemar. The clustered permutation test also counts exact ties that floating-point rounding could drop.
 - **Opt-in predictive rerun audit wiring.** Added `--run-aware`, explicit `--future-runs`, eligibility SKIP counts, and an advisory normal-theory predictive finding without changing default output or the verdict (#131).
 - **Fixed-example predictive rerun statistics.** Added a deterministic
   Welch-Satterthwaite normal-theory approximation for independent run streams

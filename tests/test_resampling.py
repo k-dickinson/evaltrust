@@ -481,3 +481,41 @@ def test_permutation_test_clustered_never_zero():
     clusters = [np.full(10, 100.0) for _ in range(5)]
     p = permutation_test_clustered(clusters, n_resamples=1000, seed=0)
     assert p > 0.0
+
+
+def test_permutation_test_clustered_counts_ties_with_large_clusters():
+    # Only one cluster has a nonzero sum, so every sign flip ties the observed
+    # gap and p must be 1. Rebuilding that sum as mean * size rounds it just
+    # below 15 and drops the ties.
+    clusters = [np.zeros(7), np.array([1.0] * 15 + [0.0] * 7)]
+    assert permutation_test_clustered(clusters, n_resamples=200, seed=0) == 1.0
+
+
+def test_permutation_test_clustered_matches_exact_enumeration_on_binary():
+    # Reference: enumerate every assignment of model labels to clusters.
+    from itertools import product
+
+    clusters = [
+        np.array(c, dtype=float)
+        for c in ([1, 1, 0], [1, 1, 1, 1], [-1, 0], [1, 0, 1, 1, 0],
+                  [0, 1], [1, 1, -1], [-1, -1, 0, 0], [1])
+    ]
+    sums = np.array([int(c.sum()) for c in clusters])
+    observed = abs(sums.sum())
+    exact = np.mean([
+        abs(np.dot(signs, sums)) >= observed
+        for signs in product((-1, 1), repeat=len(sums))
+    ])
+    p = permutation_test_clustered(clusters, n_resamples=20_000, seed=0)
+    assert p == pytest.approx(exact, abs=0.015)
+
+
+def test_permutation_test_clustered_singletons_match_mcnemar():
+    # With one row per cluster, flipping clusters is McNemar's exact test.
+    from statsmodels.stats.contingency_tables import mcnemar
+
+    diffs = [1.0] * 14 + [-1.0] * 5 + [0.0] * 21
+    p = permutation_test_clustered(
+        [np.array([d]) for d in diffs], n_resamples=20_000, seed=0)
+    reference = mcnemar([[0, 14], [5, 21]], exact=True).pvalue
+    assert p == pytest.approx(reference, abs=0.01)
