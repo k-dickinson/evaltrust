@@ -331,10 +331,17 @@ class NativeNestedAdapter:
                 {str(k): str(v) for k, v in raw_attributes.items()}
                 if raw_attributes else None
             )
+            group_id = ex.get("group_id")
+            if isinstance(group_id, (dict, list)):
+                raise ValueError(
+                    "Native example group_id must be a single label"
+                )
+            group_id = str(group_id) if group_id is not None else None
             examples.append(Example(id=str(ex.get("id", i)), scores=scores,
                                     runs=runs, judges=judges,
                                     preferences=preferences,
-                                    attributes=attributes))
+                                    attributes=attributes,
+                                    group_id=group_id))
 
         if raw.get("models"):
             models = [str(m) for m in raw["models"]]
