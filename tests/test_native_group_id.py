@@ -4,7 +4,9 @@ import json
 
 import pytest
 
+from evaltrust.audit.rank_stability import audit_rank_stability
 from evaltrust.audit.statistical import audit_statistical_validity
+from evaltrust.config import AuditConfig
 from evaltrust.core.ingest import load
 
 
@@ -35,3 +37,17 @@ def test_group_id_from_file_reaches_the_cluster_aware_test(tmp_path):
 def test_non_scalar_group_id_is_rejected(tmp_path, bad):
     with pytest.raises(ValueError, match="group_id"):
         _load(tmp_path, [bad])
+
+
+def test_ungrouped_rows_with_the_same_id_stay_independent(tmp_path):
+    rows = [("a", "g"), ("b", "g"), ("x", None), ("x", None)]
+    path = tmp_path / "results.json"
+    path.write_text(json.dumps({"examples": [
+        {"id": id_, "group_id": group_id, "scores": {"A": 0.1 * i, "B": 0.5, "C": 0.7}}
+        for i, (id_, group_id) in enumerate(rows)
+    ]}), encoding="utf-8")
+    data = load(path)
+
+    assert sorted(len(c) for c in data.cluster_groups("A", "B")) == [1, 1, 2]
+    stability = audit_rank_stability(data, AuditConfig(n_resamples=200))[0]
+    assert "(3 units)" in stability.how_detected

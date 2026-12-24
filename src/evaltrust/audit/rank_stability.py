@@ -109,11 +109,11 @@ def audit_rank_stability(data: EvalData, cfg: AuditConfig) -> list[Finding]:
     if clustered:
         # Match schema: missing group_id -> singleton; sorted unique later.
         labels = []
-        for ex in data.examples:
+        for i, ex in enumerate(data.examples):
             if ex.group_id is not None:
                 labels.append(("g", ex.group_id))
             else:
-                labels.append(("i", ex.id))
+                labels.append(("i", i))
         # Encode as ints for the primitive.
         encode: dict[tuple, int] = {}
         cluster_ids = np.empty(data.n_examples, dtype=int)
