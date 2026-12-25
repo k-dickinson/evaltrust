@@ -251,6 +251,8 @@ reflect that correlation instead of assuming every example is independent:
 }
 ```
 
+Like attributes, `group_id` is currently read only from this nested JSON format.
+
 ### Pairwise preference
 
 When a judge votes for a winner (A / B / tie) instead of scoring each model, use

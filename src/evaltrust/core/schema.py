@@ -167,10 +167,11 @@ class EvalData:
         """
         from collections import defaultdict
 
-        buckets: dict[tuple[str, str], list[float]] = defaultdict(list)
-        for ex in self.examples:
+        buckets: dict[tuple[str, str | int], list[float]] = defaultdict(list)
+        for i, ex in enumerate(self.examples):
             if model_a in ex.scores and model_b in ex.scores:
-                key = ("g", ex.group_id) if ex.group_id is not None else ("i", ex.id)
+                # Row index, not id: ids may repeat.
+                key = ("g", ex.group_id) if ex.group_id is not None else ("i", i)
                 buckets[key].append(ex.scores[model_b] - ex.scores[model_a])
         return [np.array(v, dtype=float) for _, v in sorted(buckets.items())]
 
