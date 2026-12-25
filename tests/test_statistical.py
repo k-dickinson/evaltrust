@@ -567,3 +567,69 @@ def test_clustered_ci_same_sign_and_wider_than_unclustered():
     assert width_c > width_u, (
         f"Clustered CI width {width_c:.4f} should exceed unclustered {width_u:.4f}"
     )
+
+
+def _binary_task_eval(grouped=True):
+    """12 tasks, 4 pass/fail attempts each; B wins 8 tasks outright, A wins 4.
+
+    By row that is 32 wins to 16, but only 12 tasks were actually sampled.
+    """
+    examples = []
+    for task in range(12):
+        b_wins = task < 8
+        for attempt in range(4):
+            examples.append(Example(
+                id=f"t{task}-{attempt}",
+                scores={"A": float(not b_wins), "B": float(b_wins)},
+                group_id=f"t{task}" if grouped else None,
+            ))
+    return EvalData(models=["A", "B"], examples=examples, source_format="test")
+
+
+def _finding(data, check, **kwargs):
+    findings = audit_statistical_validity(data, "A", "B", n_resamples=4000, **kwargs)
+    return next(f for f in findings if f.details["check"] == check)
+
+
+def test_binary_clusters_use_cluster_aware_test():
+    from scipy.stats import binomtest
+
+    decision = _finding(_binary_task_eval(), "decision")
+    assert "cluster-aware" in decision.details["test"]
+    assert "12 clusters" in decision.how_detected
+    assert "McNemar" not in decision.how_detected
+    # Every task is all-or-nothing, so the reference is a sign test on 8 vs 4 tasks.
+    reference = binomtest(8, 12).pvalue
+    assert decision.details["p_value"] == pytest.approx(reference, abs=0.03)
+    assert decision.details["outcome"] != "significant"
+
+
+def test_binary_without_groups_still_uses_mcnemar():
+    decision = _finding(_binary_task_eval(grouped=False), "decision")
+    assert decision.details["test"] == "McNemar's exact test"
+    assert decision.details["outcome"] == "significant"
+
+
+@pytest.mark.parametrize("check", ["decision", "effect_size"])
+def test_binary_cluster_interval_is_wider_than_row_interval(check):
+    grouped = _finding(_binary_task_eval(), check).details
+    rows = _finding(_binary_task_eval(grouped=False), check).details
+    # Identical attempts within a task: the standard error doubles for 4 attempts.
+    ratio = (grouped["ci_high"] - grouped["ci_low"]) / (rows["ci_high"] - rows["ci_low"])
+    assert ratio == pytest.approx(2.0, abs=0.25)
+
+
+def test_binary_cluster_equivalence_uses_cluster_interval():
+    # 40 tasks, 4 attempts, 20 won by each model: the gap is exactly 0. Treated
+    # as 160 rows the 90% interval fits inside +/-0.2; over 40 tasks it does not.
+    def data(grouped):
+        return EvalData(models=["A", "B"], source_format="test", examples=[
+            Example(id=f"{t}-{i}", scores={"A": float(t % 2), "B": float(1 - t % 2)},
+                    group_id=f"t{t}" if grouped else None)
+            for t in range(40) for i in range(4)
+        ])
+
+    rows = _finding(data(False), "decision", equivalence_margin=0.2)
+    grouped = _finding(data(True), "decision", equivalence_margin=0.2)
+    assert rows.details["outcome"] == "equivalent"
+    assert grouped.details["outcome"] == "inconclusive"

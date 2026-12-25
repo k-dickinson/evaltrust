@@ -84,27 +84,23 @@ def audit_statistical_validity(
         if not clustered
         else ""
     )
-    binary_cluster_note = (
-        " (McNemar's test does not yet use cluster-aware resampling; "
-        "examples are treated as independent for this test)"
-        if clustered
-        else cluster_note
-    )
 
     # --- significance ---
-    if binary:
-        b_only, a_only = _discordant_counts(data, leader, trailer)
-        p = mcnemar_exact(b_only, a_only)
-        test_name = "McNemar's exact test"
-        test_detail = (f"{b_only + a_only} discordant pairs "
-                       f"({b_only} for {leader}, {a_only} for {trailer})"
-                       + binary_cluster_note)
-    elif clustered:
+    # Clusters come first: McNemar's test assumes independent pairs, so grouped
+    # pass/fail rows need the cluster-aware test just like continuous scores.
+    if clustered:
         clusters = data.cluster_groups(leader, trailer)
         p = permutation_test_clustered(clusters, n_resamples=n_resamples, seed=seed)
         k = len(clusters)
         test_name = "a cluster-aware paired permutation test"
         test_detail = f"{n} paired examples across {k} clusters"
+    elif binary:
+        b_only, a_only = _discordant_counts(data, leader, trailer)
+        p = mcnemar_exact(b_only, a_only)
+        test_name = "McNemar's exact test"
+        test_detail = (f"{b_only + a_only} discordant pairs "
+                       f"({b_only} for {leader}, {a_only} for {trailer})"
+                       + cluster_note)
     else:
         p = permutation_test(diffs, n_resamples=n_resamples, seed=seed)
         test_name = "a paired permutation test"
@@ -114,7 +110,7 @@ def audit_statistical_validity(
         significant = p < alpha
 
     # --- confidence interval (leader-minus-trailer) ---
-    if clustered and not binary:
+    if clustered:
         clusters = data.cluster_groups(trailer, leader)
         lo, hi = bootstrap_ci_clustered(
             clusters, confidence=confidence, n_resamples=n_resamples, seed=seed
@@ -128,7 +124,7 @@ def audit_statistical_validity(
     # "statistically equivalent" verdict uses the same variance estimator as
     # the significance CI — plain bootstrap_ci would assume independence and
     # produce an interval that is too narrow on clustered data (TOST over-optimism).
-    if clustered and not binary:
+    if clustered:
         tost_clusters = data.cluster_groups(model_a, model_b)
         eq_lo, eq_hi = bootstrap_ci_clustered(
             tost_clusters, confidence=1 - 2 * alpha, n_resamples=n_resamples, seed=seed
@@ -282,9 +278,14 @@ def _effect_size(data, diffs, binary, ordinal, ordinal_levels, leader, trailer,
         h = cohens_h(p_leader, p_trailer)
         magnitude = magnitude_label(h)
         # CI on the paired risk difference (the mean of the paired differences).
-        rd_lo, rd_hi = bootstrap_statistic_ci(
-            diffs, lambda m: m.mean(axis=-1),
-            confidence=confidence, n_resamples=n_resamples, seed=seed)
+        if data.has_clusters:
+            rd_lo, rd_hi = bootstrap_ci_clustered(
+                data.cluster_groups(trailer, leader),
+                confidence=confidence, n_resamples=n_resamples, seed=seed)
+        else:
+            rd_lo, rd_hi = bootstrap_statistic_ci(
+                diffs, lambda m: m.mean(axis=-1),
+                confidence=confidence, n_resamples=n_resamples, seed=seed)
         how = (f"{leader} passed {p_leader:.1%} vs {trailer}'s {p_trailer:.1%}, a "
                f"{rd * 100:+.1f} point gap ({conf_pct}% CI "
                f"[{rd_lo * 100:+.1f}, {rd_hi * 100:+.1f}] pts; "

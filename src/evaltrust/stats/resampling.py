@@ -238,21 +238,17 @@ def permutation_test_clustered(
     all_diffs = np.concatenate(cluster_diffs)
     observed = abs(float(all_diffs.mean()))
 
-    # Precompute per-cluster means so each permutation is O(k) not O(n).
-    cluster_means = np.array(
-        [float(c.mean()) for c in cluster_diffs], dtype=float
-    )
-    cluster_sizes = np.array([len(c) for c in cluster_diffs], dtype=float)
-    total_n = float(cluster_sizes.sum())
+    # Precompute per-cluster sums so each permutation is O(k) not O(n). Sums of
+    # pass/fail differences are exact, so ties with the observed gap are counted.
+    cluster_sums = np.array([float(c.sum()) for c in cluster_diffs], dtype=float)
+    total_n = float(all_diffs.size)
 
     rng = np.random.default_rng(seed)
     k = len(cluster_diffs)
     count = 0
     for _ in range(n_resamples):
         signs = rng.choice(np.array([-1.0, 1.0]), size=k)
-        perm_mean = abs(
-            float(np.sum(signs * cluster_means * cluster_sizes)) / total_n
-        )
+        perm_mean = abs(float(np.sum(signs * cluster_sums)) / total_n)
         if perm_mean >= observed:
             count += 1
     return (count + 1) / (n_resamples + 1)

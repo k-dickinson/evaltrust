@@ -22,7 +22,9 @@ one of three honest outcomes:
 - **Significant** (**PASS**) - the leader really is ahead. Detected with
   **McNemar's exact test** for paired pass/fail data, or a **paired permutation
   test** (sign-flip, two-sided, `(count + 1) / (N + 1)` correction, no normality
-  assumption) for continuous scores. Triggered when `p < alpha` (default `0.05`).
+  assumption) for continuous scores. When examples carry a `group_id`, both
+  pass/fail and continuous scores use a cluster-aware permutation test that flips
+  whole groups together. Triggered when `p < alpha` (default `0.05`).
 - **Equivalent** (**WARN**) - a genuine conclusion that the models are the *same*
   within a margin you set. Established by a two-one-sided-tests (TOST) style check:
   the `(1 − 2·alpha)` bootstrap interval for the gap lies entirely within
