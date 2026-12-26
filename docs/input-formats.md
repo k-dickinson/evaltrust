@@ -143,6 +143,30 @@ per metric, or a follow-up per-metric suite mode:
 evaltrust audit gpt4_langfuse.json claude_langfuse.json
 ```
 
+### Arize Phoenix
+
+Use the DataFrame returned by the Phoenix Python client's
+[`get_span_annotations_dataframe()`](https://github.com/Arize-ai/phoenix/blob/a8d9474b37f421ac2d377959b4faac5065230ebb/packages/phoenix-client/src/phoenix/client/resources/spans/__init__.py#L281-L404).
+It uses `span_id` as the index. Reset the index before exporting so the JSON
+records keep their example IDs.
+
+```python
+annotations.reset_index().to_json("phoenix.json", orient="records")
+```
+
+EvalTrust uses `annotation_name` as the metric and reads `result.score`.
+If the score is missing or null, it tries `result.label` (for example,
+`pass` or `fail`). Explanations and annotator metadata are optional.
+Unusable rows count toward `metadata["skipped_rows"]`. If a span has
+several ratings from the same evaluator, select one before exporting
+to avoid mixing ratings from different sources.
+
+A single audit uses the first usable evaluator. `load_suite` keeps each
+evaluator separate. The model label defaults to `model`. To compare two
+files, use the same evaluator and **matching span IDs** in both exports.
+Independent traces usually assign new IDs, so use a [record list](#record-lists)
+with a shared example ID for those runs.
+
 ### HELM
 
 HELM (`crfm-helm`) writes a `per_instance_stats.json` — a list of per-instance

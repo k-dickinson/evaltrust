@@ -19,6 +19,7 @@ from .langsmith import LangSmithAdapter
 from .lighteval import LightevalAdapter
 from .mlflow_evaluate import MlflowEvaluateAdapter
 from .openevals import OpenEvalsAdapter
+from .phoenix import PhoenixAdapter
 from .promptfoo import PromptfooAdapter
 from .ragas import RagasAdapter
 
@@ -44,6 +45,7 @@ REGISTRY: list[Adapter] = [
     InspectAdapter(),
     LangfuseAdapter(),
     LangSmithAdapter(),
+    PhoenixAdapter(),
     RagasAdapter(),
     HelmAdapter(),
     MlflowEvaluateAdapter(),

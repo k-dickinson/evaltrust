@@ -402,6 +402,22 @@ def _load_json_streamed(path: Path) -> EvalData | None:
     return None
 
 
+def _suite_from_rows(rows, fmt) -> "OrderedDict[str, EvalData]":
+    skipped: list = []
+    records = dicts_to_records(rows, skipped)
+    return records_to_suite(records, fmt, {"skipped_rows": len(skipped)})
+
+
+def _suite_from_json_data(raw) -> "OrderedDict[str, EvalData]":
+    """Use the same adapter for in-memory and streamed JSON, including arrays."""
+    adapter = detect_adapter(raw)
+    if adapter.source_format == "generic":
+        return _suite_from_rows(_find_record_list(raw), "generic")
+    if hasattr(adapter, "parse_suite"):
+        return adapter.parse_suite(raw)
+    return OrderedDict([(DEFAULT_METRIC, adapter.parse(raw))])
+
+
 def _suite_from_json_streamed(path: Path) -> "OrderedDict[str, EvalData] | None":
     """Try to build a suite from a large JSON file using ijson.
 
@@ -440,26 +456,13 @@ def _suite_from_json_streamed(path: Path) -> "OrderedDict[str, EvalData] | None"
             return None  # malformed/truncated: fall back for a clean json error
         if not rows:
             raise UnknownFormatError("The JSON file has no data rows.")
-        skipped: list = []
-        records = dicts_to_records(rows, skipped)
-        return records_to_suite(records, "generic", {"skipped_rows": len(skipped)})
+        return _suite_from_json_data(rows)
 
     if first_byte == b"{":
         raw_obj = _ijson_load_object(ijson, path, parse_errors)
         if raw_obj is None:
             return None
-        adapter = detect_adapter(raw_obj)
-        # Mirror the non-streaming _suite_from_json: the generic record list must
-        # be split by metric via records_to_suite, not collapsed by parse().
-        if adapter.source_format == "generic":
-            skipped: list = []
-            records = dicts_to_records(_find_record_list(raw_obj), skipped)
-            return records_to_suite(
-                records, "generic", {"skipped_rows": len(skipped)}
-            )
-        if hasattr(adapter, "parse_suite"):
-            return adapter.parse_suite(raw_obj)
-        return OrderedDict([(DEFAULT_METRIC, adapter.parse(raw_obj))])
+        return _suite_from_json_data(raw_obj)
 
     return None
 
@@ -574,19 +577,8 @@ def load_suite(path: str) -> "OrderedDict[str, EvalData]":
     large = p.stat().st_size > _STREAM_THRESHOLD
     suffix = p.suffix.lower()
 
-    def _suite_from_rows(rows, fmt) -> "OrderedDict[str, EvalData]":
-        skipped: list = []
-        records = dicts_to_records(rows, skipped)
-        return records_to_suite(records, fmt, {"skipped_rows": len(skipped)})
-
     def _suite_from_json(text: str) -> "OrderedDict[str, EvalData]":
-        raw = json.loads(text)
-        adapter = detect_adapter(raw)
-        if adapter.source_format == "generic":
-            return _suite_from_rows(_find_record_list(raw), "generic")
-        if hasattr(adapter, "parse_suite"):
-            return adapter.parse_suite(raw)
-        return OrderedDict([(DEFAULT_METRIC, adapter.parse(raw))])
+        return _suite_from_json_data(json.loads(text))
 
     def _suite_from_jsonl(text: str) -> "OrderedDict[str, EvalData]":
         records, source_format, metadata = _records_from_jsonl(text, p.name, p)

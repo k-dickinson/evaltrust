@@ -335,6 +335,7 @@ produced and auto-detects the shape. First-class adapters today:
 - **OpenEvals** results list (one model per run - pass two files to compare)
 - **Langfuse** Scores API export (one model per export - pass two files to compare)
 - **LangSmith** run export (one experiment per run - pass two files to compare)
+- **[Arize Phoenix](docs/input-formats.md#arize-phoenix)** span annotation DataFrame exported as JSON records
 - **Ragas** result export (one RAG pipeline per run - pass two files to compare)
 - **OpenAI Evals** (`openai/evals`) `.jsonl` log (one model per run - pass two files to compare)
 - **HELM** per-instance results (`per_instance_stats.json`) (one model per run - pass two files to compare)

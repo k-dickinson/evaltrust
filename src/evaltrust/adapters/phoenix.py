@@ -1,0 +1,74 @@
+"""Arize Phoenix span annotations from get_span_annotations_dataframe().
+
+Reset the span_id index before exporting JSON records. The client renames
+the evaluator to annotation_name and flattens the result into result.* fields.
+"""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+from math import isfinite
+
+from ..core.schema import EvalData
+from .common import Record, coerce_score, records_to_suite
+
+
+def _is_annotation(row) -> bool:
+    return (
+        isinstance(row, dict)
+        and "span_id" in row
+        and "annotation_name" in row
+        and ("result.score" in row or "result.label" in row)
+    )
+
+
+def _record(row) -> Record | None:
+    if not _is_annotation(row):
+        return None
+    span_id, name = row["span_id"], row["annotation_name"]
+    if not all(isinstance(value, str) and value.strip() for value in (span_id, name)):
+        return None
+
+    # Zero is a score. A label is only a fallback when the score is absent.
+    raw = row.get("result.score")
+    if raw is None:
+        raw = row.get("result.label")
+    try:
+        score = coerce_score(raw)
+    except (ValueError, OverflowError):
+        return None
+    if not isfinite(score):
+        return None
+    return Record(span_id, "model", score, metric=name)
+
+
+class PhoenixAdapter:
+    source_format = "phoenix"
+
+    def detect(self, raw) -> bool:
+        return isinstance(raw, list) and any(_is_annotation(row) for row in raw)
+
+    def parse(self, raw) -> EvalData:
+        return next(iter(self.parse_suite(raw).values()))
+
+    def parse_suite(self, raw) -> OrderedDict[str, EvalData]:
+        records: list[Record] = []
+        seen: set[tuple[str, str]] = set()
+        skipped = 0
+        for row in raw:
+            record = _record(row)
+            if record is None:
+                skipped += 1
+                continue
+            key = (record.example_id, record.metric)
+            if key in seen:
+                raise ValueError(
+                    "Duplicate Phoenix annotations for the same span and evaluator. "
+                    "Select one rating per (span_id, annotation_name) before auditing."
+                )
+            seen.add(key)
+            records.append(record)
+
+        if not records:
+            raise ValueError("No usable Phoenix span annotation scores found")
+        return records_to_suite(records, self.source_format, {"skipped_rows": skipped})
