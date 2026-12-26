@@ -310,6 +310,18 @@ def _normalize_ijson_dict(d: dict) -> dict:
     return _normalize_ijson_any(d)
 
 
+def _ijson_load_array(ijson, path: Path, parse_errors) -> list | None:
+    """Leave validation and skipped-row accounting to the selected adapter."""
+    try:
+        with path.open("rb") as fh:
+            rows = [_normalize_ijson_any(item) for item in ijson.items(fh, "item")]
+    except parse_errors:
+        return None  # fall back for a clean json error
+    if not rows:
+        raise UnknownFormatError("The JSON file has no data rows.")
+    return rows
+
+
 def _ijson_load_object(ijson, path: Path, parse_errors) -> dict | None:
     """Reconstruct a top-level JSON object from a file using a single ijson pass.
 
@@ -358,7 +370,7 @@ def _load_json_streamed(path: Path) -> EvalData | None:
 
     Supported shapes
     ----------------
-    * Top-level array  ``[{...}, ...]``            → generic record-list adapter
+    * Top-level array  ``[{...}, ...]``            → detect_adapter
     * Top-level object ``{<wrapper>: [{...}], ...}`` → any adapter detect_adapter
       recognises (native ``examples`` and generic wrapper keys alike)
     """
@@ -377,20 +389,9 @@ def _load_json_streamed(path: Path) -> EvalData | None:
     first_byte = _peek_first_byte(path)
 
     if first_byte == b"[":
-        rows: list[dict] = []
-        try:
-            with path.open("rb") as fh:
-                for item in ijson.items(fh, "item"):
-                    if not isinstance(item, dict):
-                        raise ValueError(
-                            f"Expected a JSON array of objects in '{path.name}', "
-                            f"got a {type(item).__name__} element."
-                        )
-                    rows.append(_normalize_ijson_dict(item))
-        except parse_errors:
-            return None  # malformed/truncated: fall back for a clean json error
-        if not rows:
-            raise UnknownFormatError("The JSON file has no data rows.")
+        rows = _ijson_load_array(ijson, path, parse_errors)
+        if rows is None:
+            return None
         return detect_adapter(rows).parse(rows)
 
     if first_byte == b"{":
@@ -442,20 +443,9 @@ def _suite_from_json_streamed(path: Path) -> "OrderedDict[str, EvalData] | None"
     first_byte = _peek_first_byte(path)
 
     if first_byte == b"[":
-        rows: list[dict] = []
-        try:
-            with path.open("rb") as fh:
-                for item in ijson.items(fh, "item"):
-                    if not isinstance(item, dict):
-                        raise ValueError(
-                            f"Expected a JSON array of objects in '{path.name}', "
-                            f"got a {type(item).__name__} element."
-                        )
-                    rows.append(_normalize_ijson_dict(item))
-        except parse_errors:
-            return None  # malformed/truncated: fall back for a clean json error
-        if not rows:
-            raise UnknownFormatError("The JSON file has no data rows.")
+        rows = _ijson_load_array(ijson, path, parse_errors)
+        if rows is None:
+            return None
         return _suite_from_json_data(rows)
 
     if first_byte == b"{":

@@ -41,11 +41,12 @@ class UnknownFormatError(ValueError):
 REGISTRY: list[Adapter] = [
     PromptfooAdapter(),
     DeepEvalAdapter(),
+    # Check the whole array for mixed annotations before first-row detectors.
+    PhoenixAdapter(),
     OpenEvalsAdapter(),
     InspectAdapter(),
     LangfuseAdapter(),
     LangSmithAdapter(),
-    PhoenixAdapter(),
     RagasAdapter(),
     HelmAdapter(),
     MlflowEvaluateAdapter(),

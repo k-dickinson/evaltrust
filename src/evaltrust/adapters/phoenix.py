@@ -10,7 +10,8 @@ from collections import OrderedDict
 from math import isfinite
 
 from ..core.schema import EvalData
-from .common import Record, coerce_score, records_to_suite
+from .common import Record, coerce_score, has_model_score, records_to_suite
+from .generic import dicts_to_records
 
 
 def _is_annotation(row) -> bool:
@@ -20,6 +21,21 @@ def _is_annotation(row) -> bool:
         and "annotation_name" in row
         and ("result.score" in row or "result.label" in row)
     )
+
+
+def _other_scores(row) -> bool:
+    """Distinguish usable scores in another format from a broken annotation."""
+    if not isinstance(row, dict) or not row:
+        return False
+    if has_model_score(row):
+        return True
+    if any(k in row for k in ("span_id", "annotation_name", "result.score", "result.label")):
+        return False
+    try:
+        dicts_to_records([row])
+    except (ValueError, OverflowError):
+        return False
+    return True
 
 
 def _record(row) -> Record | None:
@@ -46,7 +62,17 @@ class PhoenixAdapter:
     source_format = "phoenix"
 
     def detect(self, raw) -> bool:
-        return isinstance(raw, list) and any(_is_annotation(row) for row in raw)
+        if not isinstance(raw, list) or not any(_is_annotation(row) for row in raw):
+            return False
+        # A generic export can carry Phoenix metadata alongside its own scores.
+        if all(has_model_score(row) for row in raw):
+            return False
+        if any(_other_scores(row) for row in raw):
+            raise ValueError(
+                "Mixed Phoenix annotations and other scores. "
+                "Export each format to a separate file before auditing."
+            )
+        return True
 
     def parse(self, raw) -> EvalData:
         return next(iter(self.parse_suite(raw).values()))

@@ -88,3 +88,57 @@ def test_streamed_phoenix_suite_keeps_the_same_evaluators(monkeypatch):
     expected = load_suite(str(EXPORT))
     monkeypatch.setattr("evaltrust.core.ingest._STREAM_THRESHOLD", 0)
     assert load_suite(str(EXPORT)) == expected
+
+
+@pytest.mark.parametrize("model_key", ["model", "Provider", "model_name"])
+def test_keyed_generic_scores_keep_model_identities(tmp_path, monkeypatch, model_key):
+    path = tmp_path / "models.json"
+    path.write_text(json.dumps([
+        {"id": "q1", model_key: "A", "key": "correctness", "score": 1},
+        {"id": "q1", model_key: "B", "key": "correctness", "score": 0},
+    ]))
+    for threshold in (path.stat().st_size, 0):
+        monkeypatch.setattr("evaltrust.core.ingest._STREAM_THRESHOLD", threshold)
+        for data in (load(str(path)), load_suite(str(path))["score"]):
+            assert data.source_format == "generic"
+            assert data.examples[0].scores == {"A": 1.0, "B": 0.0}
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("other", [
+    {"id": "q1", "model": "A", "score": 1},
+    {"id": "q1", "A": 1, "B": 0},
+    {"key": "quality", "score": 1},
+])
+def test_mixed_annotations_and_scores_fail_loudly(tmp_path, monkeypatch, reverse, other):
+    rows = [json.loads(EXPORT.read_text())[0], other]
+    path = tmp_path / "mixed.json"
+    path.write_text(json.dumps(rows[::-1] if reverse else rows))
+    for threshold in (path.stat().st_size, 0):
+        monkeypatch.setattr("evaltrust.core.ingest._STREAM_THRESHOLD", threshold)
+        for reader in (load, load_suite):
+            with pytest.raises(ValueError, match="Mixed Phoenix"):
+                reader(str(path))
+
+
+def test_streamed_phoenix_counts_the_same_unusable_rows(tmp_path, monkeypatch):
+    pytest.importorskip("ijson")
+    path = tmp_path / "annotations.json"
+    rows = json.loads(EXPORT.read_text())
+    path.write_text(json.dumps([None, {}, {"span_id": "missing"}, *rows, 7]))
+    expected = load_suite(str(path))
+    assert all(data.metadata["skipped_rows"] == 4 for data in expected.values())
+    monkeypatch.setattr("evaltrust.core.ingest._STREAM_THRESHOLD", 0)
+    assert load(str(path)) == expected["grounding"]
+    assert load_suite(str(path)) == expected
+
+
+def test_phoenix_metadata_does_not_override_explicit_model_scores():
+    row = json.loads(EXPORT.read_text())[0]
+    rows = [
+        {**row, "id": "q1", "model": "A", "score": 1},
+        {"id": "q1", "model": "B", "score": 0},
+    ]
+    adapter = detect_adapter(rows)
+    assert adapter.source_format == "generic"
+    assert adapter.parse(rows).examples[0].scores == {"A": 1.0, "B": 0.0}

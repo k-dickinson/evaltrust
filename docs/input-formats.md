@@ -157,9 +157,14 @@ annotations.reset_index().to_json("phoenix.json", orient="records")
 EvalTrust uses `annotation_name` as the metric and reads `result.score`.
 If the score is missing or null, it tries `result.label` (for example,
 `pass` or `fail`). Explanations and annotator metadata are optional.
-Unusable rows count toward `metadata["skipped_rows"]`. If a span has
-several ratings from the same evaluator, select one before exporting
-to avoid mixing ratings from different sources.
+Unusable rows, including null entries, count toward `metadata["skipped_rows"]`.
+If a span has several ratings from the same evaluator, select one before
+exporting to avoid mixing ratings from different sources.
+
+Keep Phoenix annotations and other score records in separate files.
+EvalTrust rejects mixed arrays so an annotation cannot silently displace
+a model comparison. If every record has a model and a score column,
+those columns take precedence over Phoenix metadata.
 
 A single audit uses the first usable evaluator. `load_suite` keeps each
 evaluator separate. The model label defaults to `model`. To compare two

@@ -76,6 +76,14 @@ class PreferenceRecord:
     models: tuple[str, ...] = ()
 
 
+def has_model_score(row) -> bool:
+    """A long-format generic record explicitly names the model being scored."""
+    if not isinstance(row, dict):
+        return False
+    keys = {str(key).lower() for key in row}
+    return not keys.isdisjoint(MODEL_KEYS) and not keys.isdisjoint(SCORE_KEYS)
+
+
 def coerce_score(raw) -> float:
     """Turn the many spellings of a score into a float.
 
