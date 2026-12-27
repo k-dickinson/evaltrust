@@ -108,6 +108,7 @@ def test_keyed_generic_scores_keep_model_identities(tmp_path, monkeypatch, model
 @pytest.mark.parametrize("other", [
     {"id": "q1", "model": "A", "score": 1},
     {"id": "q1", "A": 1, "B": 0},
+    {"span_id": "s2", "qa": 1},
     {"key": "quality", "score": 1},
 ])
 def test_mixed_annotations_and_scores_fail_loudly(tmp_path, monkeypatch, reverse, other):
@@ -125,9 +126,11 @@ def test_streamed_phoenix_counts_the_same_unusable_rows(tmp_path, monkeypatch):
     pytest.importorskip("ijson")
     path = tmp_path / "annotations.json"
     rows = json.loads(EXPORT.read_text())
-    path.write_text(json.dumps([None, {}, {"span_id": "missing"}, *rows, 7]))
+    # Numeric span IDs alone must not be interpreted as independent scores.
+    bad = [None, {}, {"span_id": "missing"}, {"span_id": "0000000000000001"}, {"span_id": 7}]
+    path.write_text(json.dumps([*bad, *rows, 7]))
     expected = load_suite(str(path))
-    assert all(data.metadata["skipped_rows"] == 4 for data in expected.values())
+    assert all(data.metadata["skipped_rows"] == len(bad) + 1 for data in expected.values())
     monkeypatch.setattr("evaltrust.core.ingest._STREAM_THRESHOLD", 0)
     assert load(str(path)) == expected["grounding"]
     assert load_suite(str(path)) == expected

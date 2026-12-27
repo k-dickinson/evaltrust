@@ -30,8 +30,11 @@ def _other_scores(row) -> bool:
         return False
     if has_model_score(row):
         return True
-    if any(k in row for k in ("span_id", "annotation_name", "result.score", "result.label")):
+    if any(k in row for k in ("annotation_name", "result.score", "result.label")):
         return False
+    if "span_id" in row:
+        # Wide score rows may identify a span. Its ID can itself look numeric.
+        row = {key: value for key, value in row.items() if key != "span_id"}
     try:
         dicts_to_records([row])
     except (ValueError, OverflowError):
