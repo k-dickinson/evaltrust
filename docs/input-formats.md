@@ -318,10 +318,15 @@ A flat list of rows, one per (example, model). Column names are matched flexibly
 ]
 ```
 
-If a JSON record list has both `key` and `score` fields, explicit model names
-distinguish it from a single-model OpenEvals export. In that case, give every
-scored row a model name. Unreadable scores are skipped and counted even if
-the first row is missing its model.
+For a JSON array with `key` and `score` fields, use an explicit model column
+such as `model` or `provider` on each scored row to compare models.
+With no populated model column, EvalTrust reads the array as a single-model
+OpenEvals export and treats `label` and `name` as metadata. Unreadable scores
+are skipped and counted even if the first row is missing its model.
+
+In keyed model comparisons, `load_suite` keeps each `metric` separate even
+when the first usable score has no metric. A score without a metric goes
+into the default `score` group.
 
 ### JSONL (line-delimited records)
 

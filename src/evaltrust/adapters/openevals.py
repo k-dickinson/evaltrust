@@ -8,9 +8,9 @@ two runs with ``evaltrust audit runA.json runB.json``.
 Detection is structural: a non-empty list whose first element contains
 both ``key`` and ``score`` fields, with no explicit model scores in any row. Otherwise
 the single-model adapter could average different models together.
-The ``comment`` field is optional
-but common; other keys (``input``, ``output``, ``metadata``, ...) are
-tolerated and ignored.
+Blank model fields and extra metadata such as ``label`` and ``name`` do
+not identify a model. Other fields (``comment``, ``input``, ``output``,
+``metadata``, ...) are tolerated and ignored.
 
 Robustness mirrors the CSV/Inspect paths: a row whose score is missing or
 can't be read as a number is skipped and counted, rather than sinking the
@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections import OrderedDict
 
 from ..core.schema import EvalData
-from .common import Record, coerce_score, has_model_score, records_to_suite
+from .common import Record, coerce_score, explicit_model_key, records_to_suite
 
 # Explicit example-id fields only. Deliberately excludes ``input``/``question``/
 # ``prompt``: two distinct evaluations that share the same input text are
@@ -38,7 +38,7 @@ def _looks_like_openevals(raw) -> bool:
     first = raw[0]
     return (
         isinstance(first, dict) and "key" in first and "score" in first
-        and not any(has_model_score(row) for row in raw)
+        and not any(explicit_model_key(row) for row in raw)
     )
 
 
