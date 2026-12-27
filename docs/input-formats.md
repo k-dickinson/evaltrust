@@ -299,7 +299,11 @@ Blank lines (and a trailing newline) are ignored. Each line must be a single JSO
 object; a malformed line is reported with its line number rather than skipped
 silently, and a file whose content is actually a JSON array is read as one JSON
 document. A `metric` column fans out into a multi-metric suite exactly as it does
-for CSV and record lists.
+for CSV and record lists. In long-format JSONL, each row can name its own
+metric, even if earlier rows omit it. A missing or null metric defaults to
+`score`. For example, a score of 1 with no metric and a score of 0 with
+`"metric": "accuracy"` for the same example and model give two separate
+suite entries, `score` and `accuracy`.
 
 Known line formats are detected before generic record extraction; unclaimed rows
 keep the existing JSONL behavior.

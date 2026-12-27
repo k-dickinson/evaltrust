@@ -175,7 +175,7 @@ def _records_from_jsonl(
         return records, adapter.source_format, metadata
 
     skipped: list = []
-    records = dicts_to_records(rows, skipped)
+    records = dicts_to_records(rows, skipped, sparse_metrics=True)
     return records, "jsonl", {"skipped_rows": len(skipped)}
 
 
@@ -220,7 +220,7 @@ def _records_from_jsonl_iter(
         return records, adapter.source_format, metadata
 
     skipped: list = []
-    records = dicts_to_records(rows, skipped)
+    records = dicts_to_records(rows, skipped, sparse_metrics=True)
     return records, "jsonl", {"skipped_rows": len(skipped)}
 
 
@@ -727,8 +727,8 @@ def _stream_records_from_jsonl(
       remaining rows are streamed into the adapter's ``parse_lines``.
 
     * **Long-format generic** (has ``model`` + ``score`` column in row 0):
-      extract records row-by-row; column layout is fixed from row 0 so no
-      second pass is needed.
+      extract records row-by-row. A metric can first appear on any line,
+      even after the detection window.
 
     * **Wide-format / preference**: fall back to ``None`` so the caller
       materialises the full row list via ``_records_from_jsonl_iter``.
@@ -777,7 +777,6 @@ def _stream_records_from_jsonl(
     score_key = _first_alias(keys, SCORE_KEYS)
     id_key = _first_alias(keys, ID_KEYS)
     judge_key = _first_alias(keys, JUDGE_KEYS)
-    metric_key = _first_alias(keys, METRIC_KEYS)
     preference_candidate = _first_alias(keys, PREFERENCE_KEYS)
 
     # Wide-format or preference: need full scan — fall back.
@@ -799,6 +798,7 @@ def _stream_records_from_jsonl(
             if judge_key and row.get(judge_key) is not None
             else None
         )
+        metric_key = _first_alias(row, METRIC_KEYS)
         metric = (
             str(row[metric_key])
             if metric_key and row.get(metric_key) is not None

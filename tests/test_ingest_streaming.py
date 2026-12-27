@@ -456,6 +456,52 @@ class TestLoadSuiteStreaming:
         for key in normal:
             assert normal[key].n_examples == streamed[key].n_examples
 
+    @pytest.mark.parametrize("stream", [False, True])
+    def test_sparse_jsonl_metric_after_adapter_window(self, tmp_path, stream):
+        # A metric can first appear after the rows sampled for format detection.
+        rows = [{"id": f"q{i}", "model": "A", "score": 1} for i in range(60)]
+        rows.append({"id": "q0", "model": "A", "score": 0, "metric": "accuracy"})
+        path = _write(tmp_path, "sparse.jsonl", "\n".join(map(json.dumps, rows)))
+
+        if stream:
+            with self._force_stream():
+                suite = load_suite(path)
+        else:
+            suite = load_suite(path)
+
+        assert list(suite) == ["score", "accuracy"]
+        assert suite["score"].n_examples == 60
+        assert suite["score"].examples[0].scores == {"A": 1.0}
+        assert suite["accuracy"].n_examples == 1
+        assert suite["accuracy"].examples[0].id == "q0"
+        assert suite["accuracy"].examples[0].scores == {"A": 0.0}
+
+    @pytest.mark.parametrize("with_winner", [False, True])
+    def test_sparse_jsonl_aliases_and_skipped_rows(self, tmp_path, with_winner):
+        rows = [
+            {"id": "q1", "model": "A", "score": 1, "key": "evaluation"},
+            {"id": "q1", "model": "A", "score": None, "metric": "unused"},
+            {"id": "q1", "model": "A", "score": 0, "Criterion": "accuracy"},
+            {"id": "q1", "model": "B", "score": 1, "metric": "accuracy"},
+            {"id": "q1", "model": "B", "score": 0, "metric": None},
+        ]
+        if with_winner:
+            # Preference rows take the materialised fallback on large files.
+            rows[0]["winner"] = "A"
+        path = _write(tmp_path, "aliases.jsonl", "\n".join(map(json.dumps, rows)))
+
+        normal = load_suite(path)
+        with self._force_stream():
+            streamed = load_suite(path)
+
+        assert streamed == normal
+        assert list(streamed) == ["score", "accuracy"]
+        assert streamed["score"].examples[0].scores == {"A": 1.0, "B": 0.0}
+        assert streamed["accuracy"].examples[0].scores == {"A": 0.0, "B": 1.0}
+        assert streamed["score"].metadata["skipped_rows"] == 1
+        if with_winner:
+            assert streamed["score"].examples[0].preferences == {"default": "A"}
+
     def test_suite_csv_streamed(self, tmp_path):
         text = _csv_text(8)
         path = _write(tmp_path, "suite.csv", text)
