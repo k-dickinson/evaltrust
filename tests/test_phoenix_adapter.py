@@ -142,3 +142,12 @@ def test_phoenix_metadata_does_not_override_explicit_model_scores():
     adapter = detect_adapter(rows)
     assert adapter.source_format == "generic"
     assert adapter.parse(rows).examples[0].scores == {"A": 1.0, "B": 0.0}
+
+
+def test_phoenix_pairing_does_not_compare_different_evaluators(tmp_path):
+    rows = json.loads(EXPORT.read_text())
+    left, right = tmp_path / "left.json", tmp_path / "right.json"
+    left.write_text(json.dumps(rows))
+    right.write_text(json.dumps(rows[::-1]))
+    with pytest.raises(ValueError, match="grounding.*format"):
+        load_comparison([str(left), str(right)])

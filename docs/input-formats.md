@@ -169,6 +169,10 @@ those columns take precedence over Phoenix metadata.
 A single audit uses the first usable evaluator. `load_suite` keeps each
 evaluator separate. The model label defaults to `model`. To compare two
 files, use the same evaluator and **matching span IDs** in both exports.
+If the first usable evaluator differs between two Phoenix files, the comparison
+stops and names both evaluators. Filter both exports to the intended evaluator
+before comparing them.
+
 Independent traces usually assign new IDs, so use a [record list](#record-lists)
 with a shared example ID for those runs.
 

@@ -7,6 +7,7 @@ the evaluator to annotation_name and flattens the result into result.* fields.
 from __future__ import annotations
 
 from collections import OrderedDict
+from dataclasses import replace
 from math import isfinite
 
 from ..core.schema import EvalData
@@ -97,4 +98,9 @@ class PhoenixAdapter:
 
         if not records:
             raise ValueError("No usable Phoenix span annotation scores found")
-        return records_to_suite(records, self.source_format, {"skipped_rows": skipped})
+        # Keep the evaluator name when a single audit takes the first dataset.
+        suite = records_to_suite(records, self.source_format, {"skipped_rows": skipped})
+        return OrderedDict(
+            (name, replace(data, metadata={**data.metadata, "annotation_name": name}))
+            for name, data in suite.items()
+        )
