@@ -20,6 +20,7 @@ from .common import (
     Record,
     SCORE_KEYS,
     coerce_score,
+    has_model_score,
     records_to_evaldata,
 )
 
@@ -152,6 +153,21 @@ def _known_models(rows, model_key, columns, preference_key=None) -> tuple[str, .
     return tuple(models)
 
 
+def _keyed_sample(rows: list[dict]) -> dict:
+    """Infer columns from a scored model row, ignoring unreadable scores up front."""
+    sample = rows[0]
+    for row in rows:
+        if not has_model_score(row):
+            continue
+        sample = row
+        try:
+            coerce_score(row.get(_first_alias(row, SCORE_KEYS)))
+        except ValueError:
+            continue
+        break
+    return sample
+
+
 def dicts_to_records(
     rows: list[dict], skipped: list | None = None
 ) -> list[Record | PreferenceRecord]:
@@ -162,6 +178,9 @@ def dicts_to_records(
     skipped, with a reason appended to ``skipped`` if given.
     """
     keys = rows[0].keys()
+    keyed = "key" in keys and _first_alias(keys, SCORE_KEYS) is not None
+    if keyed:
+        keys = _keyed_sample(rows).keys()
     id_key = _first_alias(keys, ID_KEYS)
     model_key = _first_alias(keys, MODEL_KEYS)
     judge_key = _first_alias(keys, JUDGE_KEYS)
@@ -202,12 +221,21 @@ def dicts_to_records(
             ))
 
         if model_key and score_key:
+            if keyed and score_key not in row:
+                raw_score = row.get(_first_alias(row, SCORE_KEYS))
+            else:
+                raw_score = row[score_key]
             try:
-                score = coerce_score(row[score_key])
+                score = coerce_score(raw_score)
             except ValueError:
                 if skipped is not None:
-                    skipped.append(f"row {idx}: unreadable score {row.get(score_key)!r}")
+                    skipped.append(f"row {idx}: unreadable score {raw_score!r}")
                 continue
+            if keyed and not _present(row.get(model_key)):
+                raise ValueError(
+                    f"Row {idx + 1} has a score but no model. "
+                    "Provide a model name for each scored row."
+                )
             records.append(Record(ex_id, str(row[model_key]), score, judge, metric))
         else:
             for col, val in row.items():

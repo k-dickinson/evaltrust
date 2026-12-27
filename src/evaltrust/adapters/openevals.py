@@ -6,7 +6,7 @@ OpenEvals evaluates one model per run and returns a list of
 two runs with ``evaltrust audit runA.json runB.json``.
 
 Detection is structural: a non-empty list whose first element contains
-both ``key`` and ``score`` fields, without a generic model column. Otherwise
+both ``key`` and ``score`` fields, with no explicit model scores in any row. Otherwise
 the single-model adapter could average different models together.
 The ``comment`` field is optional
 but common; other keys (``input``, ``output``, ``metadata``, ...) are
@@ -38,7 +38,7 @@ def _looks_like_openevals(raw) -> bool:
     first = raw[0]
     return (
         isinstance(first, dict) and "key" in first and "score" in first
-        and not has_model_score(first)
+        and not any(has_model_score(row) for row in raw)
     )
 
 

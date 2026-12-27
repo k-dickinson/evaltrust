@@ -314,6 +314,11 @@ A flat list of rows, one per (example, model). Column names are matched flexibly
 ]
 ```
 
+If a JSON record list has both `key` and `score` fields, explicit model names
+distinguish it from a single-model OpenEvals export. In that case, give every
+scored row a model name. Unreadable scores are skipped and counted even if
+the first row is missing its model.
+
 ### JSONL (line-delimited records)
 
 The same records, one JSON object per line - the streaming-friendly shape many
