@@ -153,13 +153,14 @@ def _known_models(rows, model_key, columns, preference_key=None) -> tuple[str, .
 
 
 def dicts_to_records(
-    rows: list[dict], skipped: list | None = None
+    rows: list[dict], skipped: list | None = None, *, sparse_metrics: bool = False
 ) -> list[Record | PreferenceRecord]:
     """Extract (example, model, score) records from dict rows.
 
     Handles long format (model + score columns) and wide format (one score column
     per model, non-numeric columns ignored). Rows with an unreadable score are
-    skipped, with a reason appended to ``skipped`` if given.
+    skipped, with a reason appended to ``skipped`` if given. Long-format JSONL
+    uses ``sparse_metrics`` because individual rows can omit the metric column.
     """
     keys = rows[0].keys()
     id_key = _first_alias(keys, ID_KEYS)
@@ -189,6 +190,8 @@ def dicts_to_records(
     for idx, row in enumerate(rows):
         ex_id = str(row[id_key]) if id_key and row.get(id_key) is not None else str(idx)
         judge = str(row[judge_key]) if judge_key and row.get(judge_key) is not None else None
+        if sparse_metrics and model_key and score_key:
+            metric_key = _first_alias(row, METRIC_KEYS)
         metric = (str(row[metric_key]) if metric_key and row.get(metric_key) is not None
                   else DEFAULT_METRIC)
 
