@@ -76,6 +76,31 @@ class PreferenceRecord:
     models: tuple[str, ...] = ()
 
 
+def explicit_model_key(row) -> str | None:
+    """Find a populated model column on a score row, ignoring label/name metadata."""
+    if not isinstance(row, dict):
+        return None
+    keys = {str(key).lower(): key for key in row}
+    if keys.keys().isdisjoint(SCORE_KEYS):
+        return None
+    for alias in MODEL_KEYS:
+        if alias in ("label", "name") or alias not in keys:
+            continue
+        key = keys[alias]
+        value = row[key]
+        if value is not None and not (isinstance(value, str) and not value.strip()):
+            return key
+    return None
+
+
+def has_model_score(row) -> bool:
+    """A long-format generic record explicitly names the model being scored."""
+    if not isinstance(row, dict):
+        return False
+    keys = {str(key).lower() for key in row}
+    return not keys.isdisjoint(MODEL_KEYS) and not keys.isdisjoint(SCORE_KEYS)
+
+
 def coerce_score(raw) -> float:
     """Turn the many spellings of a score into a float.
 

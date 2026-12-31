@@ -19,6 +19,7 @@ from .langsmith import LangSmithAdapter
 from .lighteval import LightevalAdapter
 from .mlflow_evaluate import MlflowEvaluateAdapter
 from .openevals import OpenEvalsAdapter
+from .phoenix import PhoenixAdapter
 from .promptfoo import PromptfooAdapter
 from .ragas import RagasAdapter
 
@@ -40,6 +41,8 @@ class UnknownFormatError(ValueError):
 REGISTRY: list[Adapter] = [
     PromptfooAdapter(),
     DeepEvalAdapter(),
+    # Check the whole array for mixed annotations before first-row detectors.
+    PhoenixAdapter(),
     OpenEvalsAdapter(),
     InspectAdapter(),
     LangfuseAdapter(),

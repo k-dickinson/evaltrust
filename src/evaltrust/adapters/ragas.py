@@ -63,6 +63,10 @@ class RagasAdapter:
         records: list[Record] = []
         skipped = 0
         for idx, row in enumerate(raw):
+            if not isinstance(row, dict):
+                raise ValueError(
+                    f"Expected a JSON array of objects for Ragas. Check row {idx + 1}."
+                )
             score = _row_score(row)
             if score is None:
                 skipped += 1

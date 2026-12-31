@@ -30,7 +30,11 @@ class LangSmithAdapter:
 
         records: list[Record] = []
         skipped = 0
-        for run in raw:
+        for idx, run in enumerate(raw):
+            if not isinstance(run, dict):
+                raise ValueError(
+                    f"Expected a JSON array of objects for LangSmith. Check row {idx + 1}."
+                )
             ref_id = run.get("reference_example_id")
             if ref_id is None:
                 continue

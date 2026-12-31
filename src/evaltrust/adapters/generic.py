@@ -20,6 +20,8 @@ from .common import (
     Record,
     SCORE_KEYS,
     coerce_score,
+    explicit_model_key,
+    has_model_score,
     records_to_evaldata,
 )
 
@@ -116,12 +118,20 @@ def _is_preference_column(rows, key) -> bool:
     return True
 
 
-def _known_models(rows, model_key, columns, preference_key=None) -> tuple[str, ...]:
+def _known_models(
+    rows, model_key, columns, preference_key=None, *, explicit=False
+) -> tuple[str, ...]:
     """Return explicit long-format models or wide columns with actual scores."""
     if model_key:
         models = []
         for row in rows:
-            value = row.get(model_key)
+            if explicit:
+                # A skipped score must not declare a model for every preference.
+                try:
+                    coerce_score(row.get(_first_alias(row, SCORE_KEYS)))
+                except ValueError:
+                    continue
+            value = row.get(explicit_model_key(row) if explicit else model_key)
             if _present(value) and str(value) not in models:
                 models.append(str(value))
         if models:
@@ -152,6 +162,21 @@ def _known_models(rows, model_key, columns, preference_key=None) -> tuple[str, .
     return tuple(models)
 
 
+def _keyed_sample(rows: list[dict], *, explicit: bool) -> dict:
+    """Choose model and score columns without mistaking label/name metadata for models."""
+    sample = rows[0]
+    for row in rows:
+        if not (explicit_model_key(row) if explicit else has_model_score(row)):
+            continue
+        sample = row
+        try:
+            coerce_score(row.get(_first_alias(row, SCORE_KEYS)))
+        except ValueError:
+            continue
+        break
+    return sample
+
+
 def dicts_to_records(
     rows: list[dict], skipped: list | None = None, *, sparse_metrics: bool = False
 ) -> list[Record | PreferenceRecord]:
@@ -163,17 +188,25 @@ def dicts_to_records(
     uses ``sparse_metrics`` because individual rows can omit the metric column.
     """
     keys = rows[0].keys()
+    keyed = "key" in keys and _first_alias(keys, SCORE_KEYS) is not None
+    explicit = keyed and any(explicit_model_key(row) for row in rows)
+    if keyed:
+        keys = _keyed_sample(rows, explicit=explicit).keys()
     id_key = _first_alias(keys, ID_KEYS)
     model_key = _first_alias(keys, MODEL_KEYS)
     judge_key = _first_alias(keys, JUDGE_KEYS)
     score_key = _first_alias(keys, SCORE_KEYS)
-    preference_candidate = _first_alias(keys, PREFERENCE_KEYS)
-    preference_key = (
-        preference_candidate
-        if preference_candidate and _is_preference_column(rows, preference_candidate)
-        else None
-    )
     metric_key = _first_alias(keys, METRIC_KEYS)
+
+    keyed_long = keyed and model_key is not None and score_key is not None
+    if keyed_long:
+        # The first usable score can precede the first preference.
+        candidates = dict.fromkeys(
+            k for row in rows for k in row if str(k).lower() in PREFERENCE_KEYS
+        )
+    else:
+        candidates = (_first_alias(keys, PREFERENCE_KEYS),)
+    preference_key = next((k for k in candidates if k and _is_preference_column(rows, k)), None)
 
     reserved = {k for k in (id_key, judge_key, metric_key) if k}
     if model_key and score_key:
@@ -182,12 +215,17 @@ def dicts_to_records(
         reserved.add(preference_key)
     wide_columns = [column for column in keys if column not in reserved]
     declared_models = (
-        _known_models(rows, model_key, wide_columns, preference_key)
+        _known_models(rows, model_key, wide_columns, preference_key, explicit=explicit)
         if preference_key else ()
     )
 
     records: list[Record | PreferenceRecord] = []
     for idx, row in enumerate(rows):
+        if keyed_long:
+            # Resolve sparse metadata locally so an invalid row cannot mask an alias.
+            id_key = _first_alias(row, ID_KEYS)
+            judge_key = _first_alias(row, JUDGE_KEYS)
+            metric_key = _first_alias(row, METRIC_KEYS)
         ex_id = str(row[id_key]) if id_key and row.get(id_key) is not None else str(idx)
         judge = str(row[judge_key]) if judge_key and row.get(judge_key) is not None else None
         if sparse_metrics and model_key and score_key:
@@ -205,13 +243,23 @@ def dicts_to_records(
             ))
 
         if model_key and score_key:
+            if keyed and score_key not in row:
+                raw_score = row.get(_first_alias(row, SCORE_KEYS))
+            else:
+                raw_score = row[score_key]
             try:
-                score = coerce_score(row[score_key])
+                score = coerce_score(raw_score)
             except ValueError:
                 if skipped is not None:
-                    skipped.append(f"row {idx}: unreadable score {row.get(score_key)!r}")
+                    skipped.append(f"row {idx}: unreadable score {raw_score!r}")
                 continue
-            records.append(Record(ex_id, str(row[model_key]), score, judge, metric))
+            row_model_key = explicit_model_key(row) if explicit else model_key
+            if keyed and not _present(row.get(row_model_key)):
+                raise ValueError(
+                    f"Row {idx + 1} has a score but no model. "
+                    "Provide a model name for each scored row."
+                )
+            records.append(Record(ex_id, str(row[row_model_key]), score, judge, metric))
         else:
             for col, val in row.items():
                 if col in reserved:

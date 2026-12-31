@@ -54,7 +54,7 @@ def test_records_without_metric_default_to_score():
 
 import json
 
-from evaltrust.core.ingest import load_suite
+from evaltrust.core.ingest import load, load_suite
 
 
 def test_load_suite_multi_metric_csv(tmp_path):
@@ -160,3 +160,45 @@ def test_load_suite_mlflow_evaluate_multi_metric_column_fans_out(tmp_path):
     assert set(suite.keys()) == {"exact_match", "toxicity/v1"}
     assert [ex.scores["model"] for ex in suite["exact_match"].examples] == [1.0, 0.0]
     assert [ex.scores["model"] for ex in suite["toxicity/v1"].examples] == [0.1, 0.2]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("position, extra, column", [
+    (0, {}, "score"),
+    (2, {}, "grade"),
+    (0, {"model": None}, "grade"),
+    (0, {"Provider": "A"}, "score"),
+    (0, {"model": "A", "score": "invalid"}, "grade"),
+])
+def test_keyed_scores_keep_models_after_an_unscored_row(
+    tmp_path, monkeypatch, stream, position, extra, column
+):
+    if stream:
+        pytest.importorskip("ijson")
+        monkeypatch.setattr("evaltrust.core.ingest._STREAM_THRESHOLD", 0)
+    rows = [
+        {"id": "q1", "Provider": "A", "key": "correctness", column: 1},
+        {"id": "q1", "Provider": "B", "key": "correctness", column: 0},
+    ]
+    rows.insert(position, {"key": "correctness", "score": None, **extra})
+    path = tmp_path / "models.json"
+    path.write_text(json.dumps(rows))
+
+    data = load(str(path))
+    assert data.examples[0].scores == {"A": 1.0, "B": 0.0}
+    assert [ex.id for ex in data.examples] == ["q1"]
+    assert data.metadata["skipped_rows"] == 1
+    assert load_suite(str(path)) == {"score": data}
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("column", ["score", "grade"])
+def test_keyed_scores_require_consistent_model_names(tmp_path, reverse, column):
+    rows = [
+        {"id": "q1", "key": "correctness", "score": 1},
+        {"id": "q1", "model": "B", "key": "correctness", column: 0},
+    ]
+    path = tmp_path / "mixed.json"
+    path.write_text(json.dumps(rows[::-1] if reverse else rows))
+    with pytest.raises(ValueError, match="model"):
+        load_suite(str(path))

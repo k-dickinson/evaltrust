@@ -30,6 +30,14 @@ def merge_two(
             "Two-file pairing is score-only. Put pairwise preferences for both "
             "models in one file instead."
         )
+    if data_a.source_format == data_b.source_format == "phoenix":
+        name_a = data_a.metadata.get("annotation_name")
+        name_b = data_b.metadata.get("annotation_name")
+        if name_a != name_b:
+            raise ValueError(
+                f"Cannot compare Phoenix evaluators {name_a!r} and {name_b!r}. "
+                "Export the same evaluator in both files."
+            )
     model_a = primary_model(data_a)
     model_b = primary_model(data_b)
     b_by_id = {ex.id: ex for ex in data_b.examples}

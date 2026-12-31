@@ -310,6 +310,18 @@ def _normalize_ijson_dict(d: dict) -> dict:
     return _normalize_ijson_any(d)
 
 
+def _ijson_load_array(ijson, path: Path, parse_errors) -> list | None:
+    """Leave validation and skipped-row accounting to the selected adapter."""
+    try:
+        with path.open("rb") as fh:
+            rows = [_normalize_ijson_any(item) for item in ijson.items(fh, "item")]
+    except parse_errors:
+        return None  # fall back for a clean json error
+    if not rows:
+        raise UnknownFormatError("The JSON file has no data rows.")
+    return rows
+
+
 def _ijson_load_object(ijson, path: Path, parse_errors) -> dict | None:
     """Reconstruct a top-level JSON object from a file using a single ijson pass.
 
@@ -358,7 +370,7 @@ def _load_json_streamed(path: Path) -> EvalData | None:
 
     Supported shapes
     ----------------
-    * Top-level array  ``[{...}, ...]``            → generic record-list adapter
+    * Top-level array  ``[{...}, ...]``            → detect_adapter
     * Top-level object ``{<wrapper>: [{...}], ...}`` → any adapter detect_adapter
       recognises (native ``examples`` and generic wrapper keys alike)
     """
@@ -377,20 +389,9 @@ def _load_json_streamed(path: Path) -> EvalData | None:
     first_byte = _peek_first_byte(path)
 
     if first_byte == b"[":
-        rows: list[dict] = []
-        try:
-            with path.open("rb") as fh:
-                for item in ijson.items(fh, "item"):
-                    if not isinstance(item, dict):
-                        raise ValueError(
-                            f"Expected a JSON array of objects in '{path.name}', "
-                            f"got a {type(item).__name__} element."
-                        )
-                    rows.append(_normalize_ijson_dict(item))
-        except parse_errors:
-            return None  # malformed/truncated: fall back for a clean json error
-        if not rows:
-            raise UnknownFormatError("The JSON file has no data rows.")
+        rows = _ijson_load_array(ijson, path, parse_errors)
+        if rows is None:
+            return None
         return detect_adapter(rows).parse(rows)
 
     if first_byte == b"{":
@@ -400,6 +401,22 @@ def _load_json_streamed(path: Path) -> EvalData | None:
         return detect_adapter(raw_obj).parse(raw_obj)
 
     return None
+
+
+def _suite_from_rows(rows, fmt) -> "OrderedDict[str, EvalData]":
+    skipped: list = []
+    records = dicts_to_records(rows, skipped)
+    return records_to_suite(records, fmt, {"skipped_rows": len(skipped)})
+
+
+def _suite_from_json_data(raw) -> "OrderedDict[str, EvalData]":
+    """Use the same adapter for in-memory and streamed JSON, including arrays."""
+    adapter = detect_adapter(raw)
+    if adapter.source_format == "generic":
+        return _suite_from_rows(_find_record_list(raw), "generic")
+    if hasattr(adapter, "parse_suite"):
+        return adapter.parse_suite(raw)
+    return OrderedDict([(DEFAULT_METRIC, adapter.parse(raw))])
 
 
 def _suite_from_json_streamed(path: Path) -> "OrderedDict[str, EvalData] | None":
@@ -426,40 +443,16 @@ def _suite_from_json_streamed(path: Path) -> "OrderedDict[str, EvalData] | None"
     first_byte = _peek_first_byte(path)
 
     if first_byte == b"[":
-        rows: list[dict] = []
-        try:
-            with path.open("rb") as fh:
-                for item in ijson.items(fh, "item"):
-                    if not isinstance(item, dict):
-                        raise ValueError(
-                            f"Expected a JSON array of objects in '{path.name}', "
-                            f"got a {type(item).__name__} element."
-                        )
-                    rows.append(_normalize_ijson_dict(item))
-        except parse_errors:
-            return None  # malformed/truncated: fall back for a clean json error
-        if not rows:
-            raise UnknownFormatError("The JSON file has no data rows.")
-        skipped: list = []
-        records = dicts_to_records(rows, skipped)
-        return records_to_suite(records, "generic", {"skipped_rows": len(skipped)})
+        rows = _ijson_load_array(ijson, path, parse_errors)
+        if rows is None:
+            return None
+        return _suite_from_json_data(rows)
 
     if first_byte == b"{":
         raw_obj = _ijson_load_object(ijson, path, parse_errors)
         if raw_obj is None:
             return None
-        adapter = detect_adapter(raw_obj)
-        # Mirror the non-streaming _suite_from_json: the generic record list must
-        # be split by metric via records_to_suite, not collapsed by parse().
-        if adapter.source_format == "generic":
-            skipped: list = []
-            records = dicts_to_records(_find_record_list(raw_obj), skipped)
-            return records_to_suite(
-                records, "generic", {"skipped_rows": len(skipped)}
-            )
-        if hasattr(adapter, "parse_suite"):
-            return adapter.parse_suite(raw_obj)
-        return OrderedDict([(DEFAULT_METRIC, adapter.parse(raw_obj))])
+        return _suite_from_json_data(raw_obj)
 
     return None
 
@@ -574,19 +567,8 @@ def load_suite(path: str) -> "OrderedDict[str, EvalData]":
     large = p.stat().st_size > _STREAM_THRESHOLD
     suffix = p.suffix.lower()
 
-    def _suite_from_rows(rows, fmt) -> "OrderedDict[str, EvalData]":
-        skipped: list = []
-        records = dicts_to_records(rows, skipped)
-        return records_to_suite(records, fmt, {"skipped_rows": len(skipped)})
-
     def _suite_from_json(text: str) -> "OrderedDict[str, EvalData]":
-        raw = json.loads(text)
-        adapter = detect_adapter(raw)
-        if adapter.source_format == "generic":
-            return _suite_from_rows(_find_record_list(raw), "generic")
-        if hasattr(adapter, "parse_suite"):
-            return adapter.parse_suite(raw)
-        return OrderedDict([(DEFAULT_METRIC, adapter.parse(raw))])
+        return _suite_from_json_data(json.loads(text))
 
     def _suite_from_jsonl(text: str) -> "OrderedDict[str, EvalData]":
         records, source_format, metadata = _records_from_jsonl(text, p.name, p)

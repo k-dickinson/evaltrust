@@ -1,0 +1,54 @@
+[
+  {
+    "span_id":"0000000000000001",
+    "id":"ann-1",
+    "annotation_name":"grounding",
+    "annotator_kind":"CODE",
+    "source":"API",
+    "created_at":"2026-01-01T00:00:00Z",
+    "updated_at":"2026-01-01T00:00:00Z",
+    "user_id":null,
+    "result.score":0.75,
+    "result.label":"pass",
+    "result.explanation":"Three of four claims supported."
+  },
+  {
+    "span_id":"0000000000000002",
+    "id":"ann-2",
+    "annotation_name":"grounding",
+    "annotator_kind":"CODE",
+    "source":"API",
+    "created_at":"2026-01-01T00:00:00Z",
+    "updated_at":"2026-01-01T00:00:00Z",
+    "user_id":null,
+    "result.score":0.0,
+    "result.label":"fail",
+    "result.explanation":"No supported claim."
+  },
+  {
+    "span_id":"0000000000000001",
+    "id":"ann-3",
+    "annotation_name":"format",
+    "annotator_kind":"CODE",
+    "source":"API",
+    "created_at":"2026-01-01T00:00:00Z",
+    "updated_at":"2026-01-01T00:00:00Z",
+    "user_id":null,
+    "result.score":null,
+    "result.label":"pass",
+    "result.explanation":"Valid output."
+  },
+  {
+    "span_id":"0000000000000002",
+    "id":"ann-4",
+    "annotation_name":"format",
+    "annotator_kind":"CODE",
+    "source":"API",
+    "created_at":"2026-01-01T00:00:00Z",
+    "updated_at":"2026-01-01T00:00:00Z",
+    "user_id":null,
+    "result.score":null,
+    "result.label":"fail",
+    "result.explanation":"Invalid output."
+  }
+]
